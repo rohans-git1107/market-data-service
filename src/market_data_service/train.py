@@ -1,3 +1,4 @@
+
 """Train baselines and a small neural network to predict price direction.
 
 Run with:
@@ -37,17 +38,24 @@ def time_split(df, train_frac=TRAIN_FRAC, val_frac=VAL_FRAC, gap_ms=GAP_MS):
     """
     df = df.sort_values("time_ms").reset_index(drop=True)
     t = df["time_ms"].to_numpy()
-    t_min, t_max = t[0], t[-1]
-    span = t_max - t_min
+    n = len(df)
 
-    train_end = t_min + train_frac * span
-    val_start = train_end + gap_ms
-    val_end = t_min + (train_frac + val_frac) * span
-    test_start = val_end + gap_ms
+    # Cut by row count, not by elapsed time: the logger may have been off for
+    # days, and a time-based cut could land entirely inside such a gap.
+    i_train_end = int(n * train_frac)
+    i_val_end = int(n * (train_frac + val_frac))
 
-    train = df[t <= train_end]
-    val = df[(t >= val_start) & (t <= val_end)]
-    test = df[t >= test_start]
+    train = df.iloc[:i_train_end]
+    val = df.iloc[i_train_end:i_val_end]
+    test = df.iloc[i_val_end:]
+
+    # Leave a time buffer after each cut, because neighbouring rows overlap.
+    val = val[val["time_ms"] >= t[i_train_end - 1] + gap_ms]
+    test = test[test["time_ms"] >= t[i_val_end - 1] + gap_ms]
+
+    for name, part in [("train", train), ("validation", val), ("test", test)]:
+        if len(part) == 0:
+            raise ValueError(f"The {name} split is empty. Collect more data.")
     return train, val, test
 
 
